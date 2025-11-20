@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      padding: 20px;
+      margin: 0;
+      background-color: #f5f5f5;
+    }
+
+    .header {
+      background-color: #4285F4;
+      color: white;
+      padding: 20px;
+      margin: -20px -20px 20px -20px;
+      border-radius: 4px 4px 0 0;
+    }
+
+    .header h2 {
+      margin: 0 0 10px 0;
+    }
+
+    .user-info {
+      font-size: 14px;
+      opacity: 0.9;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 15px;
+      margin-bottom: 30px;
+    }
+
+    .stat-card {
+      background: white;
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      text-align: center;
+    }
+
+    .stat-card .number {
+      font-size: 36px;
+      font-weight: bold;
+      color: #4285F4;
+      margin: 10px 0;
+    }
+
+    .stat-card .label {
+      color: #666;
+      font-size: 14px;
+    }
+
+    .section {
+      background: white;
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      margin-bottom: 20px;
+    }
+
+    .section h3 {
+      margin-top: 0;
+      color: #333;
+      border-bottom: 2px solid #4285F4;
+      padding-bottom: 10px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th {
+      background-color: #4285F4;
+      color: white;
+      padding: 12px 8px;
+      text-align: left;
+      font-weight: normal;
+    }
+
+    td {
+      padding: 10px 8px;
+      border-bottom: 1px solid #ddd;
+    }
+
+    tr:hover {
+      background-color: #f5f5f5;
+    }
+
+    .status-badge {
+      padding: 4px 12px;
+      border-radius: 12px;
+      color: white;
+      font-size: 12px;
+      font-weight: bold;
+      display: inline-block;
+    }
+
+    .btn {
+      padding: 8px 16px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 12px;
+      background-color: #4285F4;
+      color: white;
+    }
+
+    .btn:hover {
+      background-color: #357ABD;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 40px 20px;
+      color: #999;
+    }
+
+    .empty-state img {
+      width: 100px;
+      opacity: 0.5;
+    }
+
+    .loading {
+      text-align: center;
+      padding: 40px;
+      color: #666;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h2>Dashboard Sistem Akademik</h2>
+    <div class="user-info" id="userInfo">Loading...</div>
+  </div>
+
+  <div id="loadingState" class="loading">
+    <p>Memuat data dashboard...</p>
+  </div>
+
+  <div id="dashboardContent" style="display: none;">
+    <!-- Statistics Section -->
+    <div class="stats-grid" id="statsGrid"></div>
+
+    <!-- Recent Pendaftaran Section -->
+    <div class="section">
+      <h3>Daftar Pendaftaran</h3>
+      <div id="pendaftaranTable"></div>
+    </div>
+  </div>
+
+  <script>
+    // Load dashboard data on page load
+    window.addEventListener('load', function() {
+      loadDashboard();
+    });
+
+    function loadDashboard() {
+      google.script.run
+        .withSuccessHandler(renderDashboard)
+        .withFailureHandler(onError)
+        .getDashboardData();
+    }
+
+    function renderDashboard(result) {
+      if (!result.success) {
+        onError(result.message);
+        return;
+      }
+
+      const data = result.data;
+
+      // Update user info
+      document.getElementById('userInfo').innerHTML = `
+        ${data.user.nama} (${data.user.email})<br>
+        ${data.user.role} - ${data.user.programStudi}
+      `;
+
+      // Render statistics
+      renderStatistics(data.statistics);
+
+      // Render pendaftaran table
+      renderPendaftaranTable(data.pendaftaran);
+
+      // Show content, hide loading
+      document.getElementById('loadingState').style.display = 'none';
+      document.getElementById('dashboardContent').style.display = 'block';
+    }
+
+    function renderStatistics(stats) {
+      const statsGrid = document.getElementById('statsGrid');
+      let html = '';
+
+      // Total
+      html += `
+        <div class="stat-card">
+          <div class="label">Total Pendaftaran</div>
+          <div class="number">${stats.total || 0}</div>
+        </div>
+      `;
+
+      // By Status (show top 3)
+      const statusEntries = Object.entries(stats.byStatus || {});
+      const topStatuses = statusEntries
+        .filter(([status, count]) => count > 0)
+        .slice(0, 3);
+
+      topStatuses.forEach(([status, count]) => {
+        html += `
+          <div class="stat-card">
+            <div class="label">${status}</div>
+            <div class="number">${count}</div>
+          </div>
+        `;
+      });
+
+      statsGrid.innerHTML = html;
+    }
+
+    function renderPendaftaranTable(pendaftaranList) {
+      const tableDiv = document.getElementById('pendaftaranTable');
+
+      if (!pendaftaranList || pendaftaranList.length === 0) {
+        tableDiv.innerHTML = `
+          <div class="empty-state">
+            <p>Belum ada pendaftaran</p>
+          </div>
+        `;
+        return;
+      }
+
+      // Show max 10 recent
+      const recentList = pendaftaranList.slice(0, 10);
+
+      let html = `
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Tanggal</th>
+              <th>Mahasiswa</th>
+              <th>Jenis Kegiatan</th>
+              <th>Judul</th>
+              <th>Status</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+      `;
+
+      recentList.forEach(p => {
+        html += `
+          <tr>
+            <td>${p.id}</td>
+            <td>${p.timestamp}</td>
+            <td>${p.namaMahasiswa}<br><small>${p.nim}</small></td>
+            <td>${p.jenisKegiatan}</td>
+            <td>${truncate(p.judul, 50)}</td>
+            <td>
+              <span class="status-badge" style="background-color: ${p.statusColor}">
+                ${p.status}
+              </span>
+            </td>
+            <td>
+              ${p.canView ? '<button class="btn" onclick="viewDetail(\'' + p.id + '\')">Detail</button>' : '-'}
+            </td>
+          </tr>
+        `;
+      });
+
+      html += `
+          </tbody>
+        </table>
+      `;
+
+      if (pendaftaranList.length > 10) {
+        html += `<p style="text-align: center; margin-top: 15px; color: #666;">
+          Menampilkan 10 dari ${pendaftaranList.length} pendaftaran
+        </p>`;
+      }
+
+      tableDiv.innerHTML = html;
+    }
+
+    function viewDetail(id) {
+      // Implementation for viewing detail
+      alert('Detail pendaftaran ID: ' + id + '\n\nFitur detail akan segera tersedia');
+    }
+
+    function truncate(str, maxLength) {
+      if (!str) return '';
+      if (str.length <= maxLength) return str;
+      return str.substring(0, maxLength - 3) + '...';
+    }
+
+    function onError(error) {
+      document.getElementById('loadingState').innerHTML = `
+        <p style="color: red;">Error: ${error}</p>
+        <button class="btn" onclick="loadDashboard()">Coba Lagi</button>
+      `;
+    }
+  </script>
+</body>
+</html>
